@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Robôs ao vivo</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: coluna única de até 1120px. Faixa de situação no topo (ao vivo ou sem sinal), números da conta,
+   posições abertas agora, um cartão curto por robô, a curva do saldo e a tabela de operações. */
+:root {
+  --bg: #f4f6f5; --surface: #ffffff; --ink: #18211f; --muted: #5b6965; --line: #d8dedb; --chip: #e8edeb;
+  --accent: #0e5f6b; --accent-ink: #ffffff; --gain: #177a47; --loss: #b2372d; --warn: #7d5a00;
+  --sans: "IBM Plex Sans", system-ui, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111615; --surface: #19201f; --ink: #e5ebe9; --muted: #98a6a2; --line: #2b3533; --chip: #232e2c;
+    --accent: #5fc2d0; --accent-ink: #0b1414; --gain: #57c78c; --loss: #f0857c; --warn: #e2b659; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.5; }
+h1, h2, h3, p { margin: 0; }
+.pg { max-width: 1120px; margin: 0 auto; padding: 28px 16px 56px; display: flex; flex-direction: column; gap: 32px; }
+h1 { font-size: 28px; font-weight: 600; letter-spacing: -0.01em; }
+h2 { font-size: 20px; font-weight: 600; }
+h3 { font-size: 16px; font-weight: 600; }
+.sobre { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+.nota { color: var(--muted); font-size: 13.5px; max-width: 70ch; }
+.ganho { color: var(--gain); } .perda { color: var(--loss); }
+[hidden] { display: none !important; }
+
+.topo { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: flex-end; }
+.topo > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.situacao { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+.luz { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.luz::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.luz.viva::before { background: var(--gain); box-shadow: 0 0 0 4px color-mix(in srgb, var(--gain) 22%, transparent); }
+.luz.parada::before { background: var(--warn); }
+.situacao .quando { color: var(--muted); font-size: 14px; }
+.situacao a { margin-left: auto; color: var(--accent-ink); background: var(--accent); text-decoration: none; font-weight: 500; font-size: 14px; border-radius: 8px; padding: 7px 14px; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.secao { display: flex; flex-direction: column; gap: 14px; }
+.cab { display: flex; flex-direction: column; gap: 4px; }
+.figuras { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.figura { padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 0 -1px -1px 0; min-width: 0; }
+.figura .rot, .figura .sub { font-size: 12.5px; color: var(--muted); }
+.figura .val { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 500; }
+.painel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.rolagem { overflow-x: auto; }
+.grafico { position: relative; }
+.grafico svg { display: block; width: 100%; height: auto; }
+.dica { position: absolute; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 12.5px; padding: 6px 9px; border-radius: 6px; max-width: 240px; line-height: 1.35; }
+
+.robos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; align-items: start; }
+.robo { display: flex; flex-direction: column; gap: 10px; }
+.robo .linha1 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.robo .nome { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.robo .ativo { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.pilula { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; padding: 2px 9px; border-radius: 999px; background: var(--chip); white-space: nowrap; }
+.pilula::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.pilula.on::before { background: var(--gain); } .pilula.off::before { background: var(--loss); }
+.robo .res { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 500; }
+.placar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--chip); }
+.placar i { display: block; height: 100%; } .placar .g { background: var(--gain); } .placar .p { background: var(--loss); }
+.robo .conta { font-size: 13.5px; color: var(--muted); }
+
+.filtros { display: flex; flex-wrap: wrap; gap: 8px; }
+.filtros button { font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 5px 13px; cursor: pointer; }
+.filtros button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12.5px; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td.n, th.n { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+tr:last-child td { border-bottom: 0; }
+.vazio { color: var(--muted); font-size: 14px; padding: 6px 2px; }
+</style>
+</head>
+<body>
+<div class="pg">
+  <header class="topo">
+    <div>
+      <p class="sobre">Conta demo · MetaTrader 5 · horários de Brasília</p>
+      <h1>Robôs ao vivo</h1>
+    </div>
+  </header>
+
+  <div class="situacao" role="status">
+    <span class="luz" id="luz">Carregando…</span>
+    <span class="quando" id="quando"></span>
+    <a href="https://claude.ai/artifact/NJ9bdyL5fE4yHQrPmupvkZ" target="_blank" rel="noopener">Regras e pedidos de mudança</a>
+  </div>
+
+  <div id="conteudo" hidden>
+    <div class="pg" style="padding:0;max-width:none">
+      <section class="secao">
+        <div class="figuras" id="figuras"></div>
+      </section>
+
+      <section class="secao">
+        <div class="cab"><h2>Posições abertas agora</h2></div>
+        <div class="painel rolagem" id="abertas"></div>
+      </section>
+
+      <section class="secao">
+        <div class="cab"><h2>Robôs</h2>
+          <p class="nota">As regras de cada robô ficam na página "Regras e pedidos de mudança", que abre só para convidados.</p></div>
+        <div class="robos" id="robos"></div>
+      </section>
+
+      <section class="secao">
+        <div class="painel">
+          <div class="cab"><h3>Saldo da conta, operação por operação</h3>
+            <p class="nota">Cada ponto é uma posição fechada. A linha tracejada é o depósito inicial.</p></div>
+          <div class="grafico" id="curva"></div>
+        </div>
+      </section>
+
+      <section class="secao">
+        <div class="cab"><h2>Operações</h2>
+          <p class="nota">O número da posição é o mesmo do histórico do MetaTrader. R é o resultado dividido pelo risco inicial: −1 R é um stop cheio.</p></div>
+        <div class="filtros" id="filtros" role="group" aria-label="Filtrar por robô"></div>
+        <p class="nota" id="soma"></p>
+        <div class="painel rolagem"><table id="tabela"></table></div>
+      </section>
+
+      <p class="nota" id="rodape"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const dono = location.hostname.split(".")[0], repo = location.pathname.split("/")[1] || "robos-ao-vivo";
+  const FONTE = "https://api.github.com/repos/" + dono + "/" + repo + "/contents/dados.json?ref=dados";
+  const RESERVA = "https://raw.githubusercontent.com/" + dono + "/" + repo + "/dados/dados.json";
+  const LEITURA_MS = 75000, VELHO_MS = 8 * 60000;
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const nf = (v, casas) => Number(v).toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
+  const usd = v => (v < 0 ? "−" : v > 0 ? "+" : "") + "US$ " + nf(Math.abs(v), 2);
+  const erre = v => v == null ? "—" : (v < 0 ? "−" : v > 0 ? "+" : "") + nf(Math.abs(v), 2) + " R";
+  const cor = v => v > 0 ? "ganho" : v < 0 ? "perda" : "";
+  const quando = iso => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + " " + iso.slice(11, 16) : "—";
+  const preco = v => v == null ? "—" : Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 5 });
+  const plural = (n, um, varios) => n + " " + (n === 1 ? um : varios);
+  let D = null, filtro = "", falhas = 0;
+
+  function situacao() {
+    const luz = $("luz"), q = $("quando");
+    if (!D) {
+      luz.className = "luz" + (falhas ? " parada" : "");
+      luz.textContent = falhas ? "Sem dados por enquanto" : "Carregando…";
+      q.textContent = falhas ? "Não foi possível ler os dados agora. A página tenta de novo sozinha." : "";
+      return;
+    }
+    const idade = Date.now() - Date.parse(D.atualizado), min = Math.floor(idade / 60000);
+    const viva = idade < VELHO_MS;
+    luz.className = "luz " + (viva ? "viva" : "parada");
+    luz.textContent = viva ? "Ao vivo" : "Sem atualização há " + (min < 120 ? min + " min" : Math.floor(min / 60) + " h");
+    q.textContent = "Dados das " + D.atualizado.slice(11, 19) + " de " + D.atualizado.slice(8, 10) + "/" + D.atualizado.slice(5, 7) +
+      (viva ? "" : ". O computador dos robôs pode estar desligado ou sem internet.");
+  }
+
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  function desenharCurva() {
+    const caixa = $("curva"), pts = D.curva, base = D.conta.deposito;
+    caixa.replaceChildren();
+    if (pts.length < 2) { caixa.append(el("p", "vazio", "A curva aparece depois da primeira operação fechada.")); return; }
+    const W = Math.max(300, caixa.clientWidth), H = Math.round(Math.min(300, Math.max(200, W * 0.32)));
+    const m = { e: 62, d: 14, c: 12, b: 26 }, vals = pts.map(p => p.saldo);
+    let lo = Math.min(base, ...vals), hi = Math.max(base, ...vals);
+    const folga = Math.max(5, (hi - lo) * 0.12); lo -= folga; hi += folga;
+    const x = i => m.e + (W - m.e - m.d) * (i / (pts.length - 1));
+    const y = v => m.c + (H - m.c - m.b) * (1 - (v - lo) / (hi - lo));
+    const s = svg("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Curva do saldo da conta demo" });
+    const passo = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000].find(p => (hi - lo) / p <= 5) || 2000;
+    for (let v = Math.ceil(lo / passo) * passo; v <= hi; v += passo) {
+      s.append(svg("line", { x1: m.e, x2: W - m.d, y1: y(v), y2: y(v), stroke: "var(--line)", "stroke-width": 1 }));
+      const t = svg("text", { x: m.e - 8, y: y(v) + 4, "text-anchor": "end", "font-size": 11, fill: "var(--muted)", "font-family": "var(--mono)" });
+      t.textContent = nf(v, 0); s.append(t);
+    }
+    s.append(svg("line", { x1: m.e, x2: W - m.d, y1: y(base), y2: y(base), stroke: "var(--muted)", "stroke-width": 1, "stroke-dasharray": "4 4" }));
+    s.append(svg("polyline", { points: pts.map((p, i) => x(i) + "," + y(p.saldo)).join(" "), fill: "none", stroke: "var(--accent)", "stroke-width": 2, "stroke-linejoin": "round" }));
+    pts.forEach((p, i) => { if (i) s.append(svg("circle", { cx: x(i), cy: y(p.saldo), r: 3.5, fill: p.resultado >= 0 ? "var(--gain)" : "var(--loss)", stroke: "var(--surface)", "stroke-width": 1 })); });
+    const ini = svg("text", { x: m.e, y: H - 7, "font-size": 11, fill: "var(--muted)" }); ini.textContent = quando(pts[0].momento).slice(0, 5);
+    const fim = svg("text", { x: W - m.d, y: H - 7, "font-size": 11, fill: "var(--muted)", "text-anchor": "end" }); fim.textContent = quando(pts[pts.length - 1].momento).slice(0, 5);
+    const marca = svg("circle", { r: 6, fill: "none", stroke: "var(--ink)", "stroke-width": 1.5, visibility: "hidden" });
+    s.append(ini, fim, marca);
+    const dica = el("div", "dica"); dica.hidden = true;
+    caixa.append(s, dica);
+    const mostrar = ev => {
+      const r = s.getBoundingClientRect(), px = (ev.clientX - r.left) * (W / r.width);
+      const i = Math.max(0, Math.min(pts.length - 1, Math.round((px - m.e) / (W - m.e - m.d) * (pts.length - 1)))), p = pts[i];
+      marca.setAttribute("cx", x(i)); marca.setAttribute("cy", y(p.saldo)); marca.setAttribute("visibility", "visible");
+      dica.replaceChildren(el("div", null, quando(p.momento) + " · " + p.evento), el("div", null, (p.robo ? p.robo + " · " : "") + (i ? usd(p.resultado) + " · " : "") + "saldo US$ " + nf(p.saldo, 2)));
+      dica.hidden = false;
+      const escala = r.width / W, larg = dica.offsetWidth;
+      dica.style.left = Math.max(0, Math.min(r.width - larg, x(i) * escala - larg / 2)) + "px";
+      dica.style.top = Math.max(0, y(p.saldo) * escala - dica.offsetHeight - 12) + "px";
+    };
+    s.addEventListener("pointermove", mostrar); s.addEventListener("pointerdown", mostrar);
+    s.addEventListener("pointerleave", () => { dica.hidden = true; marca.setAttribute("visibility", "hidden"); });
+  }
+
+  function tabela(alvo, colunas, linhas, celulas) {
+    alvo.replaceChildren();
+    const t = alvo.tagName === "TABLE" ? alvo : alvo.appendChild(el("table"));
+    const cab = el("tr"); for (const [txt, k] of colunas) cab.append(el("th", k, txt));
+    const thead = el("thead"), corpo = el("tbody"); thead.append(cab);
+    for (const o of linhas) { const tr = el("tr"); for (const [txt, k] of celulas(o)) tr.append(el("td", k || "", txt)); corpo.append(tr); }
+    t.append(thead, corpo);
+  }
+
+  function desenharOperacoes() {
+    const linhas = D.operacoes.filter(o => !filtro || o.robo === filtro), fechadas = linhas.filter(o => !o.aberta);
+    $("soma").textContent = linhas.length
+      ? plural(fechadas.length, "operação fechada", "operações fechadas") + ", resultado de " + usd(fechadas.reduce((s, o) => s + o.resultado, 0)) +
+        " e " + erre(fechadas.reduce((s, o) => s + (o.r || 0), 0)) + "."
+      : "";
+    if (!linhas.length) { $("tabela").replaceChildren(); const tr = el("tr"); tr.append(el("td", "vazio", "Este robô ainda não fez nenhuma operação.")); $("tabela").append(tr); return; }
+    tabela($("tabela"),
+      [["Posição", "n"], ["Robô", ""], ["Ativo", ""], ["Abertura", ""], ["Fechamento", ""], ["Lado", ""], ["Lote", "n"], ["Entrada", "n"], ["Stop", "n"], ["Saída", "n"], ["Como saiu", ""], ["Resultado", "n"], ["R", "n"]],
+      linhas, o => [["#" + o.posicao, "n"], [o.robo], [o.ativo], [quando(o.abertura)], [o.aberta ? "em aberto" : quando(o.fechamento)], [o.lado], [nf(o.lote, 2), "n"],
+        [preco(o.entrada), "n"], [preco(o.stop), "n"], [preco(o.saida), "n"], [o.como_saiu], [usd(o.resultado), "n " + cor(o.resultado)], [erre(o.r), "n " + cor(o.r || 0)]]);
+  }
+
+  function desenhar() {
+    $("conteudo").hidden = false;
+    const c = D.conta, fechadas = D.operacoes.filter(o => !o.aberta), abertas = D.operacoes.filter(o => o.aberta);
+    const comLucro = fechadas.filter(o => o.resultado > 0).length, noMomento = abertas.reduce((s, o) => s + o.resultado, 0);
+    const figuras = $("figuras"); figuras.replaceChildren();
+    for (const [rot, val, sub, classe] of [
+      ["Saldo", "US$ " + nf(c.saldo, 2), "depósito inicial: US$ " + nf(c.deposito, 2), ""],
+      ["Patrimônio agora", "US$ " + nf(c.patrimonio, 2), abertas.length ? "saldo mais as posições abertas" : "igual ao saldo: nada aberto", ""],
+      ["Resultado desde o depósito", usd(c.resultado), nf(100 * c.resultado / c.deposito, 2) + "% do depósito", cor(c.resultado)],
+      ["Operações fechadas", String(fechadas.length), fechadas.length ? comLucro + " com lucro (" + Math.round(100 * comLucro / fechadas.length) + "%)" : "nenhuma ainda", ""]]) {
+      const f = el("div", "figura"); f.append(el("span", "rot", rot), el("span", "val " + classe, val), el("span", "sub", sub)); figuras.append(f);
+    }
+    if (abertas.length) {
+      tabela($("abertas"), [["Posição", "n"], ["Robô", ""], ["Ativo", ""], ["Aberta desde", ""], ["Lado", ""], ["Lote", "n"], ["Entrada", "n"], ["Stop", "n"], ["Resultado no momento", "n"]],
+        abertas, o => [["#" + o.posicao, "n"], [o.robo], [o.ativo], [quando(o.abertura)], [o.lado], [nf(o.lote, 2), "n"], [preco(o.entrada), "n"], [preco(o.stop), "n"], [usd(o.resultado), "n " + cor(o.resultado)]]);
+      $("abertas").append(el("p", "nota", "Somadas: " + usd(noMomento) + "."));
+    } else { $("abertas").replaceChildren(el("p", "vazio", "Nenhuma posição aberta agora.")); }
+
+    const lista = $("robos"); lista.replaceChildren();
+    for (const r of D.robos) {
+      const cartao = el("article", "painel robo"), l1 = el("div", "linha1"), nome = el("div", "nome");
+      nome.append(el("h3", null, r.nome), el("span", "ativo", r.ativo));
+      l1.append(nome, el("span", "pilula " + (r.ligado ? "on" : "off"), r.ligado ? "ligado" : "desligado"));
+      cartao.append(l1, el("div", "res " + cor(r.resultado), r.operacoes ? usd(r.resultado) : "sem operações"));
+      if (r.operacoes) {
+        const placar = el("div", "placar"), g = el("i", "g"), p = el("i", "p");
+        g.style.width = (100 * r.com_lucro / r.operacoes) + "%"; p.style.width = (100 * r.com_perda / r.operacoes) + "%";
+        placar.append(g, p); cartao.append(placar);
+      }
+      cartao.append(el("p", "conta", r.operacoes
+        ? plural(r.operacoes, "operação fechada", "operações fechadas") + ": " + r.com_lucro + " com lucro e " + r.com_perda + " com perda. Total de " + erre(r.total_r) + "." + (r.abertas ? " " + plural(r.abertas, "posição aberta", "posições abertas") + " agora." : "")
+        : (r.abertas ? plural(r.abertas, "posição aberta", "posições abertas") + " agora, nenhuma fechada ainda." : "Ainda não fechou nenhuma operação.")));
+      lista.append(cartao);
+    }
+
+    const filtros = $("filtros"); filtros.replaceChildren();
+    if (filtro && !D.robos.some(r => r.nome === filtro)) filtro = "";
+    for (const nome of [""].concat(D.robos.map(r => r.nome))) {
+      const b = el("button", null, nome || "Todos"); b.type = "button"; b.setAttribute("aria-pressed", String(nome === filtro));
+      b.addEventListener("click", () => { filtro = nome; for (const o of filtros.children) o.setAttribute("aria-pressed", String(o === b)); desenharOperacoes(); });
+      filtros.append(b);
+    }
+    desenharOperacoes();
+    desenharCurva();
+    $("rodape").textContent = "Fora das operações dos robôs, a conta teve " + plural(D.testes.n, "ordem de teste", "ordens de teste") + " de execução (" + usd(D.testes.resultado) +
+      " no total): entram no saldo e na curva, mas não na tabela. O computador dos robôs envia os dados a cada minuto quando algo muda e, parado, a cada 5 minutos. Esta página busca de novo sozinha.";
+  }
+
+  async function buscar() {
+    try {
+      let r = await fetch(FONTE, { headers: { Accept: "application/vnd.github.raw+json" }, cache: "no-store" });
+      if (!r.ok) r = await fetch(RESERVA + "?t=" + Date.now(), { cache: "no-store" });
+      if (!r.ok) throw new Error("sem resposta");
+      const novo = await r.json();
+      falhas = 0;
+      if (!D || novo.atualizado !== D.atualizado) { D = novo; desenhar(); }
+    } catch (e) { falhas++; }
+    situacao();
+  }
+  buscar();
+  setInterval(buscar, LEITURA_MS);
+  setInterval(situacao, 10000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) buscar(); });
+  let largura = 0;
+  if (window.ResizeObserver) new ResizeObserver(() => { const w = $("curva").clientWidth; if (D && w && w !== largura) { largura = w; desenharCurva(); } }).observe($("curva"));
+})();
+</script>
+</body>
+</html>
